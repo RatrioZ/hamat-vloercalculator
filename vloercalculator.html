@@ -1,0 +1,1394 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vloercalculator – Hamat Flooring</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --screed: #E7EAE6;      /* paginaachtergrond: lichte dekvloer */
+    --tekenvlak: #DDE1DB;   /* achtergrond van de plattegrond */
+    --paper: #FFFFFF;
+    --ink: #1D2A2F;
+    --ink-2: #57666C;
+    --line: #D6DCD8;
+    --line-2: #BFC7C2;
+    --chalk: #2563C9;       /* krijtlijnblauw: accent en zaagstukken */
+    --chalk-tint: #E7EEFA;
+    --cut: #CF3B2D;         /* afval en te kleine stukken */
+    --cut-tint: #FBE9E6;
+    --radius: 10px;
+    --radius-sm: 6px;
+    --font: "Barlow", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-num: "Barlow Condensed", "Barlow", system-ui, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--screed);
+    color: var(--ink);
+    font-family: var(--font);
+    font-size: 16px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--chalk); outline-offset: 2px; }
+
+  .calc {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 380px;
+    gap: 16px;
+    padding: 16px;
+    max-width: 1520px;
+    margin: 0 auto;
+    min-height: 100vh;
+    grid-template-rows: auto 1fr;
+    grid-template-areas: "stage intro" "stage panel";
+  }
+  .intro { grid-area: intro; padding: 8px 6px 0; }
+  .panel { grid-area: panel; }
+
+  /* ---------- plattegrond ---------- */
+  .stage {
+    grid-area: stage;
+    align-self: start;
+    position: sticky;
+    top: 16px;
+    height: calc(100vh - 32px);
+    min-height: 560px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  .canvas-wrap {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    background: var(--tekenvlak);
+    border: 1px solid var(--line-2);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .hint {
+    position: absolute;
+    left: 12px;
+    top: 12px;
+    max-width: min(560px, calc(100% - 80px));
+    margin: 0;
+    padding: 7px 11px;
+    background: rgba(255, 255, 255, .86);
+    border-radius: var(--radius-sm);
+    font-size: 14px;
+    color: var(--ink-2);
+    pointer-events: none;
+  }
+  .zoom {
+    position: absolute;
+    right: 12px;
+    top: 12px;
+    display: flex;
+    flex-direction: column;
+    background: var(--paper);
+    border: 1px solid var(--line-2);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+  }
+  .zoom button {
+    width: 38px;
+    height: 38px;
+    border: 0;
+    background: none;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    font-size: 20px;
+    line-height: 1;
+  }
+  .zoom button + button { border-top: 1px solid var(--line); }
+  .zoom button:hover { background: #F1F4F1; }
+  .melding {
+    position: absolute;
+    left: 50%;
+    bottom: 14px;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100% - 28px);
+    margin: 0;
+    padding: 8px 12px;
+    background: var(--cut-tint);
+    border: 1px solid #F0C3BC;
+    color: #8E2419;
+    border-radius: var(--radius-sm);
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  .results {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+  .stat { padding: 12px 18px 14px; border-left: 1px solid var(--line); min-width: 0; }
+  .stat:first-child { border-left: 0; }
+  .stat .num {
+    font-family: var(--font-num);
+    font-weight: 700;
+    font-size: 44px;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .stat .lbl { font-weight: 600; font-size: 17px; margin-left: 4px; }
+  .stat .sub { display: block; margin-top: 4px; font-size: 14px; color: var(--ink-2); }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    margin: 0;
+    padding: 0 4px;
+    list-style: none;
+    font-size: 14px;
+    color: var(--ink-2);
+  }
+  .legend li { display: flex; align-items: center; gap: 7px; }
+  .legend i { width: 18px; height: 11px; border-radius: 2px; display: inline-block; }
+  .lg-heel { background: #C9A47E; }
+  .lg-zaag { background: linear-gradient(rgba(146, 186, 240, .88), rgba(146, 186, 240, .88)), #C9A47E; }
+  .lg-afval { border: 1.5px dashed var(--cut); }
+  .lg-klein { background: linear-gradient(rgba(232, 128, 114, .92), rgba(232, 128, 114, .92)), #C9A47E; }
+
+  /* ---------- instellingen ---------- */
+  .panel {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 22px 22px 26px;
+    align-self: start;
+  }
+  .intro h1 {
+    font-family: var(--font-num);
+    font-weight: 700;
+    font-size: 34px;
+    line-height: 1.05;
+    margin: 0 0 6px;
+  }
+  .lead { margin: 0; color: var(--ink-2); max-width: 34em; }
+
+  .step { border-top: 1px solid var(--line); margin-top: 20px; padding-top: 18px; }
+  .step.first { border-top: 0; margin-top: 0; padding-top: 0; }
+  .step h2 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 12px;
+    font-size: 18px;
+    font-weight: 600;
+  }
+  .nr {
+    width: 24px;
+    height: 24px;
+    border-radius: 5px;
+    background: var(--chalk);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .seg {
+    display: flex;
+    gap: 3px;
+    padding: 3px;
+    background: #EEF1EE;
+    border-radius: 8px;
+  }
+  .seg button {
+    flex: 1 1 0;
+    min-height: 38px;
+    padding: 0 8px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: none;
+    cursor: pointer;
+    font-weight: 500;
+    color: var(--ink-2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+  }
+  .seg button:hover { color: var(--ink); }
+  .seg button[aria-pressed="true"] {
+    background: var(--paper);
+    border-color: var(--line-2);
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .seg.small button { min-height: 34px; font-size: 15px; }
+  .seg svg { width: 22px; height: 16px; }
+
+  .sub-row { margin-top: 14px; }
+  .sub-label { display: block; font-size: 14px; color: var(--ink-2); margin-bottom: 6px; }
+
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+  .field span.t { display: block; font-size: 14px; color: var(--ink-2); margin-bottom: 5px; }
+  .inp { position: relative; display: block; }
+  .inp input {
+    width: 100%;
+    height: 42px;
+    padding: 0 32px 0 12px;
+    border: 1px solid var(--line-2);
+    border-radius: var(--radius-sm);
+    background: var(--paper);
+    font-size: 16px;
+    font-variant-numeric: tabular-nums;
+  }
+  .inp input:focus { border-color: var(--chalk); outline: none; box-shadow: 0 0 0 3px var(--chalk-tint); }
+  .inp input[aria-invalid="true"] { border-color: var(--cut); }
+  .inp i { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-style: normal; color: var(--ink-2); pointer-events: none; }
+  .err { margin: 10px 0 0; color: #A3291D; font-size: 14px; }
+  .note { margin: 12px 0 0; font-size: 14px; color: var(--ink-2); }
+
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .btn {
+    min-height: 40px;
+    padding: 0 14px;
+    border: 1px solid var(--line-2);
+    border-radius: var(--radius-sm);
+    background: var(--paper);
+    cursor: pointer;
+    font-weight: 500;
+    font-size: 15px;
+  }
+  .btn:hover:not(:disabled) { background: #F2F5F2; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn-main { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .btn-main:hover:not(:disabled) { background: #2C3D43; }
+
+  .check { display: flex; align-items: flex-start; gap: 9px; margin-top: 12px; font-size: 15px; cursor: pointer; }
+  .check input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--chalk); flex: none; }
+  .check.disabled { opacity: .5; cursor: default; }
+
+  .planks { display: grid; gap: 8px; }
+  .plank-card {
+    display: grid;
+    grid-template-columns: 132px 1fr;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    border: 1px solid var(--line-2);
+    border-radius: 8px;
+    background: var(--paper);
+    text-align: left;
+    cursor: pointer;
+  }
+  .plank-card:hover { border-color: #9AA6A0; }
+  .plank-card[aria-pressed="true"] { border-color: var(--chalk); box-shadow: inset 0 0 0 1px var(--chalk); background: #FAFCFF; }
+  .plank-card .vis { display: flex; align-items: center; height: 24px; }
+  .plank-card .vis b {
+    display: block;
+    border-radius: 2px;
+    background: var(--c, #C9A47E);
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .18);
+  }
+  .plank-card strong { display: block; font-weight: 600; }
+  .plank-card small { display: block; color: var(--ink-2); font-size: 14px; line-height: 1.35; }
+
+  .swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .swatch {
+    padding: 6px 6px 8px;
+    border: 1px solid var(--line-2);
+    border-radius: 8px;
+    background: var(--paper);
+    cursor: pointer;
+    text-align: left;
+    font-size: 14px;
+    line-height: 1.25;
+  }
+  .swatch b {
+    display: block;
+    height: 34px;
+    margin-bottom: 6px;
+    border-radius: 4px;
+    background:
+      repeating-linear-gradient(180deg, transparent 0 10px, rgba(0, 0, 0, .14) 10px 11px),
+      var(--c);
+  }
+  .swatch[aria-pressed="true"] { border-color: var(--chalk); box-shadow: inset 0 0 0 1px var(--chalk); font-weight: 600; }
+
+  @media (max-width: 960px) {
+    .calc { grid-template-columns: 1fr; grid-template-rows: auto; grid-template-areas: "intro" "stage" "panel"; padding: 12px; gap: 12px; }
+    .intro { padding: 4px 4px 0; }
+    .stage { position: static; height: auto; min-height: 0; }
+    .canvas-wrap { flex: none; height: 62vh; min-height: 340px; }
+    .panel { padding: 18px 16px 22px; }
+  }
+  @media (max-width: 600px) {
+    .results { grid-template-columns: 1fr 1fr; }
+    .stat:nth-child(3) { border-left: 0; }
+    .stat:nth-child(n+3) { border-top: 1px solid var(--line); }
+    .stat .num { font-size: 36px; }
+    .hint { font-size: 13px; }
+  }
+</style>
+</head>
+<body>
+
+<main class="calc">
+  <div class="intro">
+    <h1>Vloercalculator</h1>
+    <p class="lead">Geef je ruimte op, kies een plank en zie direct hoeveel planken, pakken en zaagstukken je nodig hebt.</p>
+  </div>
+
+  <section class="stage" aria-label="Plattegrond en resultaat">
+    <div class="canvas-wrap" id="wrap">
+      <canvas id="vloer" role="img" aria-label="Plattegrond van de ruimte met het legpatroon"></canvas>
+      <p class="hint" id="hint"></p>
+      <div class="zoom">
+        <button type="button" id="zIn" aria-label="Inzoomen">+</button>
+        <button type="button" id="zUit" aria-label="Uitzoomen">−</button>
+        <button type="button" id="zPassend" aria-label="Hele ruimte tonen">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M1.5 6V1.5H6M12 1.5h4.5V6M16.5 12v4.5H12M6 16.5H1.5V12"/></svg>
+        </button>
+      </div>
+      <p class="melding" id="melding" hidden></p>
+    </div>
+
+    <div class="results" aria-live="polite">
+      <div class="stat"><span class="num" id="rPlanken">–</span><span class="lbl">planken</span><span class="sub" id="rPlankenSub">&nbsp;</span></div>
+      <div class="stat"><span class="num" id="rPakken">–</span><span class="lbl">pakken</span><span class="sub" id="rPakkenSub">&nbsp;</span></div>
+      <div class="stat"><span class="num" id="rZaag">–</span><span class="lbl">zaagstukken</span><span class="sub" id="rZaagSub">&nbsp;</span></div>
+      <div class="stat"><span class="num" id="rOpp">–</span><span class="lbl">m²</span><span class="sub" id="rOppSub">&nbsp;</span></div>
+    </div>
+
+    <ul class="legend">
+      <li><i class="lg-heel" id="lgHeel"></i>Hele plank</li>
+      <li><i class="lg-zaag" id="lgZaag"></i>Op maat gezaagd</li>
+      <li><i class="lg-klein" id="lgKlein"></i>Kleiner dan 5 cm</li>
+      <li><i class="lg-afval"></i>Afval buiten de muur</li>
+    </ul>
+  </section>
+
+  <aside class="panel">
+    <section class="step first" aria-labelledby="s1">
+      <h2 id="s1"><span class="nr">1</span>Ruimte</h2>
+      <div class="seg" data-key="mode" role="group" aria-label="Manier van invoeren">
+        <button type="button" data-v="maten">Afmetingen</button>
+        <button type="button" data-v="tekenen">Zelf tekenen</button>
+      </div>
+
+      <div id="pMaten">
+        <div class="sub-row">
+          <div class="seg small" data-key="shape" role="group" aria-label="Vorm van de ruimte">
+            <button type="button" data-v="rechthoek">
+              <svg viewBox="0 0 22 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="1.5" y="1.5" width="19" height="13"/></svg>Rechthoek
+            </button>
+            <button type="button" data-v="l">
+              <svg viewBox="0 0 22 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M1.5 1.5h11v5h8v8h-19z"/></svg>L-vorm
+            </button>
+          </div>
+        </div>
+        <div class="fields">
+          <label class="field"><span class="t">Lengte</span><span class="inp"><input id="dLengte" inputmode="decimal" autocomplete="off"><i>m</i></span></label>
+          <label class="field"><span class="t">Breedte</span><span class="inp"><input id="dBreedte" inputmode="decimal" autocomplete="off"><i>m</i></span></label>
+          <label class="field lveld"><span class="t">Inham lengte</span><span class="inp"><input id="dInhamL" inputmode="decimal" autocomplete="off"><i>m</i></span></label>
+          <label class="field lveld"><span class="t">Inham breedte</span><span class="inp"><input id="dInhamB" inputmode="decimal" autocomplete="off"><i>m</i></span></label>
+        </div>
+        <p class="err" id="dimErr" hidden></p>
+      </div>
+
+      <div id="pTekenen" hidden>
+        <p class="note" id="tekenNote"></p>
+        <div class="btn-row">
+          <button type="button" class="btn" id="bNieuw">Opnieuw tekenen</button>
+          <button type="button" class="btn" id="bTerug">Laatste punt weg</button>
+          <button type="button" class="btn btn-main" id="bSluit">Ruimte sluiten</button>
+        </div>
+        <label class="check"><input type="checkbox" id="cHaaks" checked><span>Muren recht of onder 45° houden</span></label>
+      </div>
+    </section>
+
+    <section class="step" aria-labelledby="s2">
+      <h2 id="s2"><span class="nr">2</span>Plank</h2>
+      <div class="planks" id="planks"></div>
+    </section>
+
+    <section class="step" aria-labelledby="s3">
+      <h2 id="s3"><span class="nr">3</span>Kleur</h2>
+      <div class="swatches" id="swatches"></div>
+    </section>
+
+    <section class="step" aria-labelledby="s4">
+      <h2 id="s4"><span class="nr">4</span>Legpatroon</h2>
+      <div class="seg" data-key="patroon" role="group" aria-label="Legpatroon">
+        <button type="button" data-v="recht">Recht</button>
+        <button type="button" data-v="visgraat">Visgraat</button>
+      </div>
+      <div class="sub-row" id="verbandRij">
+        <span class="sub-label">Verspringing per rij</span>
+        <div class="seg small" data-key="verband" role="group" aria-label="Verspringing per rij">
+          <button type="button" data-v="0.5">½ plank</button>
+          <button type="button" data-v="0.3333333333">⅓ plank</button>
+          <button type="button" data-v="0.25">¼ plank</button>
+        </div>
+      </div>
+      <div class="sub-row">
+        <span class="sub-label">Richting</span>
+        <div class="seg small" data-key="hoek" role="group" aria-label="Richting van de planken">
+          <button type="button" data-v="0">Horizontaal</button>
+          <button type="button" data-v="90">Verticaal</button>
+          <button type="button" data-v="45">Schuin</button>
+        </div>
+      </div>
+      <div class="btn-row">
+        <button type="button" class="btn" id="bOrigin">Patroon terugzetten</button>
+      </div>
+      <p class="note">Sleep over de vloer om het patroon te verschuiven. Zo voorkom je smalle stroken langs de muur.</p>
+    </section>
+
+    <section class="step" aria-labelledby="s5">
+      <h2 id="s5"><span class="nr">5</span>Bestelling</h2>
+      <span class="sub-label">Extra reserve</span>
+      <div class="seg small" data-key="reserve" role="group" aria-label="Extra reserve">
+        <button type="button" data-v="0">Geen</button>
+        <button type="button" data-v="0.05">5%</button>
+        <button type="button" data-v="0.1">10%</button>
+      </div>
+      <label class="check" id="hergebruikLabel"><input type="checkbox" id="cHergebruik" checked><span>Restanten hergebruiken: het afgezaagde stuk aan het eind van een rij wordt het begin van een andere rij</span></label>
+      <label class="check"><input type="checkbox" id="cMarkeer" checked><span>Zaagstukken markeren op de plattegrond</span></label>
+    </section>
+  </aside>
+</main>
+
+<script>
+(() => {
+'use strict';
+
+/* =====================================================================
+   INSTELLINGEN — pas hier de planken, kleuren en opties aan.
+   Alle maten in millimeters. perPak = aantal planken in één pak.
+   patroon = het legpatroon dat automatisch wordt gekozen bij deze plank
+   ('recht' of 'visgraat'); de klant kan het daarna nog wijzigen.
+   ===================================================================== */
+const PLANKEN = [
+  { naam: 'Plank Standaard', lengte: 1220, breedte: 180, perPak: 10, patroon: 'recht' },
+  { naam: 'Plank XL',        lengte: 1500, breedte: 230, perPak: 8,  patroon: 'recht' },
+  { naam: 'Plank Visgraat',  lengte: 600,  breedte: 120, perPak: 24, patroon: 'visgraat' },
+];
+
+const KLEUREN = [
+  { naam: 'Naturel eiken', hex: '#C9A47E' },
+  { naam: 'Licht eiken',   hex: '#DEC7A6' },
+  { naam: 'Gerookt eiken', hex: '#8B6547' },
+  { naam: 'Grijs eiken',   hex: '#A59E93' },
+  { naam: 'Wit eiken',     hex: '#E6DFD3' },
+  { naam: 'Antraciet',     hex: '#4B4A47' },
+];
+
+const OPTIES = {
+  rasterTekenen: 100,  // mm: hoekpunten springen naar dit raster bij tekenen (10 cm)
+  rasterSlepen: 10,    // mm: raster bij het verslepen van hoekpunten (1 cm)
+  kleinsteStuk: 50,    // mm: stukken met een kant kleiner dan dit krijgen een waarschuwing
+  zaagsnede: 0,        // mm: verlies per snede bij hergebruik van restanten (PVC snijd je met een mes: 0)
+  reserve: 0.05,       // standaard extra reserve (0.05 = 5%)
+  startMaten: { vorm: 'l', lengte: 6, breedte: 4.5, inhamL: 2, inhamB: 1.5 }, // meters
+};
+
+/* ===================================================================== */
+
+const $ = id => document.getElementById(id);
+const nl2 = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+const nl1 = { minimumFractionDigits: 1, maximumFractionDigits: 1 };
+const fmtM = mm => (mm / 1000).toLocaleString('nl-NL', nl2) + ' m';
+const fmtInt = n => Math.round(n).toLocaleString('nl-NL');
+const fmtM2 = mm2 => (mm2 / 1e6).toLocaleString('nl-NL', nl1);
+const parseNum = s => { const v = parseFloat(String(s).trim().replace(',', '.')); return Number.isFinite(v) ? v : NaN; };
+const mod = (a, n) => ((a % n) + n) % n;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* ---------- geometrie ---------- */
+function polyArea(p) {
+  let a = 0;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += p[j].x * p[i].y - p[i].x * p[j].y;
+  return a / 2;
+}
+function pointInPoly(pt, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a.y > pt.y) !== (b.y > pt.y) && pt.x < (b.x - a.x) * (pt.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+function bounds(p) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const q of p) { if (q.x < x0) x0 = q.x; if (q.x > x1) x1 = q.x; if (q.y < y0) y0 = q.y; if (q.y > y1) y1 = q.y; }
+  return { x0, y0, x1, y1 };
+}
+function clipEdge(pts, inside, cross) {
+  const out = [];
+  if (!pts.length) return out;
+  let prev = pts[pts.length - 1], prevIn = inside(prev);
+  for (const cur of pts) {
+    const curIn = inside(cur);
+    if (curIn) { if (!prevIn) out.push(cross(prev, cur)); out.push(cur); }
+    else if (prevIn) out.push(cross(prev, cur));
+    prev = cur; prevIn = curIn;
+  }
+  return out;
+}
+// Knipt de (mogelijk hoekige) ruimte bij tot één rechthoekige plank: het deel van de plank dat in de ruimte ligt.
+function clipToRect(poly, x0, y0, x1, y1) {
+  const atX = x => (a, b) => ({ x, y: a.y + (x - a.x) / (b.x - a.x) * (b.y - a.y) });
+  const atY = y => (a, b) => ({ x: a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x), y });
+  let p = clipEdge(poly, q => q.x >= x0, atX(x0));
+  p = clipEdge(p, q => q.x <= x1, atX(x1));
+  p = clipEdge(p, q => q.y >= y0, atY(y0));
+  p = clipEdge(p, q => q.y <= y1, atY(y1));
+  return p;
+}
+function selfIntersects(p) {
+  const n = p.length;
+  const o = (a, b, c) => Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+  for (let i = 0; i < n; i++) {
+    const a = p[i], b = p[(i + 1) % n];
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      const c = p[j], d = p[(j + 1) % n];
+      if (o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0) return true;
+    }
+  }
+  return false;
+}
+
+/* ---------- toestand ---------- */
+const start = OPTIES.startMaten;
+const state = {
+  room: [], closed: false, drawing: false,
+  mode: 'maten', shape: start.vorm,
+  dims: { lengte: start.lengte, breedte: start.breedte, inhamL: start.inhamL, inhamB: start.inhamB },
+  plank: 0, kleur: 0, patroon: PLANKEN[0].patroon, verband: 1 / 3, hoek: 0,
+  origin: { x: 0, y: 0 }, originAuto: true,
+  reserve: OPTIES.reserve, hergebruik: true, markeer: true, haaks: true,
+};
+let result = { ok: false };
+let lenBuf = '';
+let drawSnap = null;
+
+function roomFromDims() {
+  const d = state.dims;
+  const L = d.lengte * 1000, B = d.breedte * 1000;
+  if (!(L >= 100 && B >= 100)) return { error: 'Vul een lengte en breedte van minimaal 0,10 m in.' };
+  if (L > 60000 || B > 60000) return { error: 'Lengte en breedte mogen maximaal 60 m zijn.' };
+  if (state.shape === 'rechthoek') return { poly: [{ x: 0, y: 0 }, { x: L, y: 0 }, { x: L, y: B }, { x: 0, y: B }] };
+  const a = d.inhamL * 1000, b = d.inhamB * 1000;
+  if (!(a > 0 && b > 0)) return { error: 'Vul ook de maten van de inham in.' };
+  if (a >= L || b >= B) return { error: 'De inham moet kleiner zijn dan de lengte en breedte van de ruimte.' };
+  return { poly: [{ x: 0, y: 0 }, { x: L - a, y: 0 }, { x: L - a, y: b }, { x: L, y: b }, { x: L, y: B }, { x: 0, y: B }] };
+}
+
+function autoOrigin() {
+  const b = bounds(state.room);
+  state.origin = state.patroon === 'visgraat'
+    ? { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }
+    : { x: b.x0, y: b.y0 };
+}
+
+/* ---------- berekening ---------- */
+function bereken() {
+  const res = { ok: false };
+  if (!state.closed || state.room.length < 3) return res;
+  if (selfIntersects(state.room)) { res.error = 'De muren kruisen elkaar. Versleep een hoekpunt om de vorm te herstellen.'; return res; }
+  const roomArea = Math.abs(polyArea(state.room));
+  if (roomArea < 1e4) return res;
+
+  if (state.originAuto) autoOrigin();
+  const plank = PLANKEN[state.plank];
+  const L = plank.lengte, W = plank.breedte;
+  const vis = state.patroon === 'visgraat';
+  const angle = state.hoek * Math.PI / 180 - (vis ? Math.PI / 4 : 0);
+  const o = { ...state.origin };
+
+  const rb = bounds(state.room);
+  if ((rb.x1 - rb.x0 + 2 * L) * (rb.y1 - rb.y0 + 2 * L) / (L * W) > 40000) {
+    res.error = 'Deze ruimte is te groot om plank voor plank te berekenen.';
+    return res;
+  }
+
+  // Ruimte omrekenen naar het assenstelsel van het patroon.
+  const c = Math.cos(-angle), s = Math.sin(-angle);
+  const local = state.room.map(p => {
+    const dx = p.x - o.x, dy = p.y - o.y;
+    return { x: dx * c - dy * s, y: dx * s + dy * c };
+  });
+  const b = bounds(local);
+  const plankArea = L * W;
+  const pieces = [];
+  let gelegd = 0;
+
+  const add = (x, y, w, h, kant, langsX) => {
+    if (x > b.x1 || x + w < b.x0 || y > b.y1 || y + h < b.y0) return;
+    const poly = clipToRect(local, x, y, x + w, y + h);
+    if (poly.length < 3) return;
+    const area = Math.abs(polyArea(poly));
+    if (area < 100) return; // kleiner dan 1 cm²: geen echt stuk
+    gelegd += area;
+    const pb = bounds(poly);
+    const heel = area >= plankArea * (1 - 1e-6);
+    const extU = langsX ? pb.x1 - pb.x0 : pb.y1 - pb.y0;   // lengte van het stuk
+    const extV = langsX ? pb.y1 - pb.y0 : pb.x1 - pb.x0;   // breedte van het stuk
+    const u0 = langsX ? pb.x0 - x : pb.y0 - y;
+    const u1 = langsX ? pb.x1 - x : pb.y1 - y;
+    const hash = ((Math.round(x) * 73856093) ^ (Math.round(y) * 19349663)) >>> 0;
+    pieces.push({
+      x, y, w, h, kant, langsX, heel, area, extU, hash,
+      klein: !heel && Math.min(extU, extV) < OPTIES.kleinsteStuk,
+      volBreed: extV >= W - 0.5,
+      zaagBegin: u0 > 0.5,
+      zaagEind: u1 < L - 0.5,
+    });
+  };
+
+  if (!vis) {
+    const shiftStep = state.verband * L;
+    const r0 = Math.floor(b.y0 / W), r1 = Math.floor(b.y1 / W);
+    for (let r = r0; r <= r1; r++) {
+      const shift = mod(r * shiftStep, L);
+      const i0 = Math.floor((b.x0 - shift) / L), i1 = Math.floor((b.x1 - shift) / L);
+      for (let i = i0; i <= i1; i++) add(i * L + shift, r * W, L, W, null, true);
+    }
+  } else {
+    // Visgraat: trap van staande (B) en liggende (A) planken, herhaald met stap (W,W) en (L,-L).
+    const m = L + W;
+    const corners = [[b.x0 - m, b.y0 - m], [b.x1 + m, b.y0 - m], [b.x0 - m, b.y1 + m], [b.x1 + m, b.y1 + m]];
+    const ks = corners.map(([x, y]) => (x + y) / (2 * W));
+    const ns = corners.map(([x, y]) => (x - y) / (2 * L));
+    const k0 = Math.floor(Math.min(...ks)), k1 = Math.ceil(Math.max(...ks));
+    const n0 = Math.floor(Math.min(...ns)), n1 = Math.ceil(Math.max(...ns));
+    for (let n = n0; n <= n1; n++) {
+      for (let k = k0; k <= k1; k++) {
+        const bx = k * W + n * L, by = k * W - n * L;
+        add(bx, by, W, L, 'B', false);
+        add(bx + W, by, L, W, 'A', true);
+      }
+    }
+  }
+
+  const heel = pieces.filter(p => p.heel).length;
+  const gezaagd = pieces.filter(p => !p.heel);
+  const klein = gezaagd.filter(p => p.klein).length;
+
+  // Restanten combineren (alleen recht leggen): een stuk dat alleen aan het eind is afgezaagd
+  // en een stuk dat alleen aan het begin is afgezaagd kunnen uit één plank komen.
+  let paren = 0;
+  if (!vis && state.hergebruik) {
+    const begin = gezaagd.filter(p => p.volBreed && p.zaagEind && !p.zaagBegin).map(p => p.extU).sort((a, b) => a - b);
+    const eind = gezaagd.filter(p => p.volBreed && p.zaagBegin && !p.zaagEind).map(p => p.extU).sort((a, b) => b - a);
+    let i = 0, j = 0;
+    while (i < begin.length && j < eind.length) {
+      if (begin[i] + eind[j] + OPTIES.zaagsnede <= L) { paren++; i++; j++; } else j++;
+    }
+  }
+
+  const planken = heel + gezaagd.length - paren;
+  const metReserve = Math.ceil(planken * (1 + state.reserve) - 1e-9);
+  const pakken = Math.ceil(metReserve / plank.perPak);
+  const over = pakken * plank.perPak - planken;
+
+  Object.assign(res, {
+    ok: true, pieces, origin: o, angle, plank, vis,
+    roomArea, gelegd, heel, zaagstukken: gezaagd.length, klein, paren, planken, pakken, over,
+    besteldM2: pakken * plank.perPak * plankArea,
+    kantA: vis ? pieces.filter(p => p.kant === 'A').length : 0,
+    kantB: vis ? pieces.filter(p => p.kant === 'B').length : 0,
+  });
+  return res;
+}
+
+/* ---------- weergave ---------- */
+const cv = $('vloer');
+const ctx = cv.getContext('2d');
+const view = { s: 0.1, ox: 0, oy: 0, userZoom: false };
+let dpr = 1, cw = 0, ch = 0;
+let hover = null, hoverCorner = -1;
+
+const toWorld = (sx, sy) => ({ x: (sx - view.ox) / view.s, y: (sy - view.oy) / view.s });
+const toScreen = p => ({ x: p.x * view.s + view.ox, y: p.y * view.s + view.oy });
+
+function fitView(box) {
+  if (!cw || !ch) return;
+  const b = box || (state.room.length >= 2 ? bounds(state.room) : { x0: 0, y0: 0, x1: 10000, y1: 7000 });
+  const pad = cw < 500 ? 44 : 70;
+  const bw = Math.max(b.x1 - b.x0, 1000), bh = Math.max(b.y1 - b.y0, 1000);
+  view.s = clamp(Math.min((cw - 2 * pad) / bw, (ch - 2 * pad - 30) / bh), 0.005, 2);
+  view.ox = cw / 2 - (b.x0 + b.x1) / 2 * view.s;
+  view.oy = (ch + 20) / 2 - (b.y0 + b.y1) / 2 * view.s;
+  view.userZoom = false;
+}
+function zoomAt(sx, sy, f) {
+  const w = toWorld(sx, sy);
+  view.s = clamp(view.s * f, 0.005, 2);
+  view.ox = sx - w.x * view.s;
+  view.oy = sy - w.y * view.s;
+  view.userZoom = true;
+  invalidate();
+}
+
+function resize() {
+  const r = cv.getBoundingClientRect();
+  dpr = window.devicePixelRatio || 1;
+  cw = r.width; ch = r.height;
+  cv.width = Math.max(1, Math.round(cw * dpr));
+  cv.height = Math.max(1, Math.round(ch * dpr));
+  if (!view.userZoom && !state.drawing) fitView();
+  invalidate();
+}
+
+let raf = 0, needCalc = true;
+function invalidate(calc) {
+  if (calc) needCalc = true;
+  if (!raf) raf = requestAnimationFrame(frame);
+}
+function frame() {
+  raf = 0;
+  if (needCalc) { needCalc = false; result = bereken(); updateResults(); }
+  draw();
+}
+
+function hexRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+function plankKleuren(hex) {
+  const [r, g, b] = hexRgb(hex);
+  const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  const f = v => Math.round(clamp(v, 0, 255));
+  return {
+    tinten: [0.91, 0.955, 1, 1.035, 1.07].map(k => `rgb(${f(r * k)},${f(g * k)},${f(b * k)})`),
+    naad: lum < 0.35 ? 'rgba(255,255,255,.2)' : 'rgba(45,32,20,.42)',
+    nerf: lum < 0.35 ? 'rgba(255,255,255,.06)' : 'rgba(60,40,20,.08)',
+  };
+}
+
+const C = {
+  bg: '#DDE1DB', ink: '#1D2A2F', ink2: '#57666C', chalk: '#2563C9', cut: '#CF3B2D',
+  zaag: 'rgba(146,186,240,.88)', klein: 'rgba(232,128,114,.92)', afval: 'rgba(207,59,45,.5)',
+};
+
+function setWorld() { ctx.setTransform(dpr * view.s, 0, 0, dpr * view.s, dpr * view.ox, dpr * view.oy); }
+function setScreen() { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); }
+function roomPath(closed) {
+  ctx.beginPath();
+  state.room.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
+  if (closed) ctx.closePath();
+}
+
+function draw() {
+  if (!cw) return;
+  setScreen();
+  ctx.fillStyle = C.bg;
+  ctx.fillRect(0, 0, cw, ch);
+  drawGrid();
+  if (result.ok) drawFloor();
+  drawRoom();
+  if (state.drawing) drawDrawing();
+  drawScale();
+}
+
+function drawGrid() {
+  const s = view.s, a = toWorld(0, 0), z = toWorld(cw, ch);
+  const lines = (step, color) => {
+    if (step * s < 7) return;
+    ctx.beginPath();
+    for (let x = Math.ceil(a.x / step) * step; x <= z.x; x += step) { const sx = Math.round(x * s + view.ox) + 0.5; ctx.moveTo(sx, 0); ctx.lineTo(sx, ch); }
+    for (let y = Math.ceil(a.y / step) * step; y <= z.y; y += step) { const sy = Math.round(y * s + view.oy) + 0.5; ctx.moveTo(0, sy); ctx.lineTo(cw, sy); }
+    ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.stroke();
+  };
+  setScreen();
+  lines(100, 'rgba(29,42,47,.045)');
+  lines(500, 'rgba(29,42,47,.06)');
+  lines(1000, 'rgba(29,42,47,.1)');
+}
+
+function drawFloor() {
+  const r = result, s = view.s, W = r.plank.breedte;
+  const k = plankKleuren(KLEUREN[state.kleur].hex);
+  const toFrame = () => { ctx.translate(r.origin.x, r.origin.y); ctx.rotate(r.angle); };
+  const rects = filter => { ctx.beginPath(); for (const p of r.pieces) if (filter(p)) ctx.rect(p.x, p.y, p.w, p.h); };
+
+  // 1. Afvaldeel van gezaagde planken (alleen buiten de muren zichtbaar).
+  setWorld(); toFrame();
+  rects(p => !p.heel);
+  ctx.setLineDash([5 / s, 4 / s]);
+  ctx.lineWidth = 1 / s;
+  ctx.strokeStyle = C.afval;
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 2. De vloer zelf, bijgeknipt tot binnen de muren.
+  ctx.save();
+  setWorld(); roomPath(true); ctx.clip(); toFrame();
+  k.tinten.forEach((t, i) => { rects(p => p.hash % 5 === i); ctx.fillStyle = t; ctx.fill(); });
+
+  if (W * s > 7) { // houtnerf
+    ctx.beginPath();
+    for (const p of r.pieces) {
+      for (let n = 0; n < 2; n++) {
+        const f = 0.2 + ((p.hash >> (n * 7 + 3)) % 60) / 100;
+        if (p.langsX) { const y = p.y + p.h * f; ctx.moveTo(p.x + p.w * 0.04, y); ctx.lineTo(p.x + p.w * 0.96, y); }
+        else { const x = p.x + p.w * f; ctx.moveTo(x, p.y + p.h * 0.04); ctx.lineTo(x, p.y + p.h * 0.96); }
+      }
+    }
+    ctx.strokeStyle = k.nerf; ctx.lineWidth = 1 / s; ctx.stroke();
+  }
+  if (state.markeer) {
+    rects(p => !p.heel && !p.klein); ctx.fillStyle = C.zaag; ctx.fill();
+    rects(p => p.klein); ctx.fillStyle = C.klein; ctx.fill();
+  }
+  rects(() => true);
+  ctx.strokeStyle = k.naad;
+  ctx.lineWidth = clamp(W * s / 24, 0.5, 1.3) / s;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function edgeLabel(a, b, closed) {
+  const A = toScreen(a), B = toScreen(b);
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  const slen = Math.hypot(B.x - A.x, B.y - A.y);
+  if (slen < 44 || len < 1) return;
+  let nx = (B.y - A.y) / slen, ny = -(B.x - A.x) / slen;
+  const mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2;
+  if (closed && pointInPoly(toWorld(mx + nx * 6, my + ny * 6), state.room)) { nx = -nx; ny = -ny; }
+  const text = fmtM(len);
+  ctx.font = '600 13px Barlow, system-ui, sans-serif';
+  const off = 9 + Math.abs(nx) * ctx.measureText(text).width / 2 + Math.abs(ny) * 8;
+  const hw = ctx.measureText(text).width / 2 + 6;
+  label(text, clamp(mx + nx * off, hw, cw - hw), clamp(my + ny * off, 12, ch - 12));
+}
+function label(text, x, y, color) {
+  ctx.font = '600 13px Barlow, system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = 'rgba(221,225,219,.95)';
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = color || C.ink;
+  ctx.fillText(text, x, y);
+}
+
+function drawRoom() {
+  const p = state.room;
+  if (!p.length) return;
+  const closed = state.closed;
+  setWorld();
+  if (closed && !result.ok) { roomPath(true); ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.fill(); }
+  if (p.length > 1) {
+    roomPath(closed);
+    ctx.lineJoin = 'miter';
+    ctx.lineWidth = 2.5 / view.s;
+    ctx.strokeStyle = C.ink;
+    ctx.stroke();
+  }
+  setScreen();
+  for (let i = 0; i < p.length - (closed ? 0 : 1); i++) edgeLabel(p[i], p[(i + 1) % p.length], closed);
+
+  if (closed && !state.drawing) {
+    p.forEach((q, i) => {
+      const S = toScreen(q), big = i === hoverCorner || (drag && drag.type === 'corner' && drag.idx === i);
+      ctx.beginPath(); ctx.arc(S.x, S.y, big ? 7 : 5, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff'; ctx.fill();
+      ctx.lineWidth = 1.6; ctx.strokeStyle = big ? C.chalk : C.ink; ctx.stroke();
+    });
+  }
+}
+
+function drawDrawing() {
+  const p = state.room;
+  setScreen();
+  p.forEach((q, i) => {
+    const S = toScreen(q);
+    ctx.beginPath(); ctx.arc(S.x, S.y, i === 0 ? 6 : 4, 0, Math.PI * 2);
+    ctx.fillStyle = i === 0 ? '#fff' : C.ink; ctx.fill();
+    if (i === 0) { ctx.lineWidth = 2; ctx.strokeStyle = drawSnap && drawSnap.close ? C.chalk : C.ink; ctx.stroke(); }
+  });
+  if (!drawSnap) return;
+  const P = toScreen(drawSnap.pt);
+  if (drawSnap.guides) {
+    ctx.setLineDash([3, 4]); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(37,99,201,.65)';
+    ctx.beginPath();
+    for (const g of drawSnap.guides) { const G = toScreen(g); ctx.moveTo(G.x, G.y); ctx.lineTo(P.x, P.y); }
+    ctx.stroke(); ctx.setLineDash([]);
+  }
+  if (p.length) {
+    const L = toScreen(p[p.length - 1]);
+    ctx.setLineDash([7, 5]); ctx.lineWidth = 2; ctx.strokeStyle = C.chalk;
+    ctx.beginPath(); ctx.moveTo(L.x, L.y); ctx.lineTo(P.x, P.y); ctx.stroke(); ctx.setLineDash([]);
+  }
+  ctx.beginPath(); ctx.arc(P.x, P.y, 4, 0, Math.PI * 2); ctx.fillStyle = C.chalk; ctx.fill();
+  if (p.length && !drawSnap.close) {
+    const txt = lenBuf ? lenBuf + ' cm' : fmtM(drawSnap.len);
+    ctx.font = '600 13px Barlow, system-ui, sans-serif';
+    const w = ctx.measureText(txt).width + 16;
+    const bx = clamp(P.x + 14, 4, cw - w - 4), by = clamp(P.y + 12, 4, ch - 30);
+    ctx.fillStyle = lenBuf ? C.chalk : C.ink;
+    roundRect(bx, by, w, 24, 5); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(txt, bx + 8, by + 12.5);
+  }
+}
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
+function drawScale() {
+  const opts = [100, 200, 500, 1000, 2000, 5000, 10000, 20000];
+  let mm = opts[0];
+  for (const o of opts) if (o * view.s <= 120) mm = o;
+  const px = mm * view.s, x = 14, y = ch - 16;
+  setScreen();
+  ctx.strokeStyle = C.ink2; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x, y); ctx.lineTo(x + px, y); ctx.lineTo(x + px, y - 5); ctx.stroke();
+  ctx.font = '500 12px Barlow, system-ui, sans-serif';
+  ctx.fillStyle = C.ink2; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+  ctx.fillText(mm < 1000 ? mm / 10 + ' cm' : mm / 1000 + ' m', x + px + 6, y + 2);
+}
+
+/* ---------- tekenen ---------- */
+function snapDraw() {
+  const pts = state.room;
+  const g = OPTIES.rasterTekenen;
+  const raw = hover ? toWorld(hover.sx, hover.sy) : (pts.length ? { x: pts[pts.length - 1].x + 1000, y: pts[pts.length - 1].y } : { x: 0, y: 0 });
+  if (!pts.length) return { pt: { x: Math.round(raw.x / g) * g, y: Math.round(raw.y / g) * g } };
+
+  const prev = pts[pts.length - 1];
+  if (pts.length >= 3 && !lenBuf) {
+    const f = toScreen(pts[0]);
+    if (hover && Math.hypot(hover.sx - f.x, hover.sy - f.y) < 13) return { pt: { ...pts[0] }, close: true, len: Math.hypot(pts[0].x - prev.x, pts[0].y - prev.y) };
+  }
+  const dx = raw.x - prev.x, dy = raw.y - prev.y;
+  let dir;
+  if (state.haaks) {
+    const step = Math.PI / 4;
+    const a = Math.round(Math.atan2(dy, dx) / step) * step;
+    dir = { x: Math.round(Math.cos(a) * 1e9) / 1e9, y: Math.round(Math.sin(a) * 1e9) / 1e9 };
+  } else {
+    const d = Math.hypot(dx, dy);
+    dir = d > 0 ? { x: dx / d, y: dy / d } : { x: 1, y: 0 };
+  }
+  const typed = parseNum(lenBuf) * 10;
+  if (lenBuf && typed > 0) {
+    return { pt: { x: prev.x + dir.x * typed, y: prev.y + dir.y * typed }, len: typed };
+  }
+  if (!state.haaks) {
+    const pt = { x: Math.round(raw.x / g) * g, y: Math.round(raw.y / g) * g };
+    return { pt, len: Math.hypot(pt.x - prev.x, pt.y - prev.y) };
+  }
+  const rawLen = Math.max(0, dx * dir.x + dy * dir.y);
+  let len = Math.round(rawLen / g) * g;
+  // Uitlijnen met bestaande hoekpunten, zodat de ruimte netjes sluit.
+  let best = null, bestPx = 10;
+  for (const q of pts) {
+    if (q === prev) continue;
+    if (Math.abs(dir.x) > 1e-6) {
+      const t = (q.x - prev.x) / dir.x, d = Math.abs(t - rawLen) * view.s;
+      if (t > 0 && d < bestPx) { bestPx = d; best = { t, q }; }
+    }
+    if (Math.abs(dir.y) > 1e-6) {
+      const t = (q.y - prev.y) / dir.y, d = Math.abs(t - rawLen) * view.s;
+      if (t > 0 && d < bestPx) { bestPx = d; best = { t, q }; }
+    }
+  }
+  if (best) len = best.t;
+  const pt = { x: prev.x + dir.x * len, y: prev.y + dir.y * len };
+  const guides = [];
+  if (best) for (const q of pts) if (q !== prev && (Math.abs(q.x - pt.x) < 0.5 || Math.abs(q.y - pt.y) < 0.5)) guides.push(q);
+  return { pt, len, guides };
+}
+
+function addPoint(sn) {
+  if (!sn) return;
+  if (sn.close) { closeRoom(); return; }
+  const pts = state.room, prev = pts[pts.length - 1];
+  if (prev && Math.hypot(sn.pt.x - prev.x, sn.pt.y - prev.y) < 5) return;
+  pts.push({ x: Math.round(sn.pt.x), y: Math.round(sn.pt.y) });
+  lenBuf = '';
+  drawSnap = snapDraw();
+  syncUI(); invalidate();
+}
+function undoPoint() {
+  if (!state.drawing || !state.room.length) return;
+  state.room.pop(); lenBuf = ''; drawSnap = snapDraw();
+  syncUI(); invalidate();
+}
+function closeRoom() {
+  const p = state.room;
+  for (let i = p.length - 1; i > 0; i--) if (Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y) < 5) p.splice(i, 1);
+  if (p.length > 2 && Math.hypot(p[0].x - p[p.length - 1].x, p[0].y - p[p.length - 1].y) < 5) p.pop();
+  if (p.length < 3 || Math.abs(polyArea(p)) < 1e4) return;
+  state.closed = true; state.drawing = false; state.originAuto = true; lenBuf = ''; drawSnap = null;
+  fitView(); syncUI(); invalidate(true);
+}
+function startDrawing() {
+  state.room = []; state.closed = false; state.drawing = true; lenBuf = '';
+  fitView({ x0: 0, y0: 0, x1: 10000, y1: 7000 });
+  drawSnap = hover ? snapDraw() : null;
+  syncUI(); invalidate(true);
+}
+
+/* ---------- muis en aanraking ---------- */
+const pointers = new Map();
+let drag = null, pinch = null;
+
+function cornerAt(sx, sy, touch) {
+  if (!state.closed || state.drawing) return -1;
+  const r = touch ? 18 : 11;
+  let best = -1, bd = r;
+  state.room.forEach((q, i) => { const S = toScreen(q), d = Math.hypot(S.x - sx, S.y - sy); if (d < bd) { bd = d; best = i; } });
+  return best;
+}
+function edgeAt(sx, sy) {
+  const p = state.room, w = toWorld(sx, sy);
+  let best = null, bd = 9;
+  for (let i = 0; i < p.length; i++) {
+    const a = p[i], b = p[(i + 1) % p.length];
+    const vx = b.x - a.x, vy = b.y - a.y, l2 = vx * vx + vy * vy;
+    if (!l2) continue;
+    const t = clamp(((w.x - a.x) * vx + (w.y - a.y) * vy) / l2, 0, 1);
+    const q = { x: a.x + vx * t, y: a.y + vy * t };
+    const d = Math.hypot(q.x - w.x, q.y - w.y) * view.s;
+    if (d < bd && t > 0.02 && t < 0.98) { bd = d; best = { i, q }; }
+  }
+  return best;
+}
+function updateCursor() {
+  let c = 'default';
+  if (drag && drag.moved) c = drag.type === 'corner' ? 'move' : 'grabbing';
+  else if (state.drawing) c = 'crosshair';
+  else if (hoverCorner >= 0) c = 'move';
+  else if (hover && state.closed && pointInPoly(toWorld(hover.sx, hover.sy), state.room)) c = 'grab';
+  cv.style.cursor = c;
+}
+const pos = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+
+cv.addEventListener('pointerdown', e => {
+  if (e.button > 0) return;
+  cv.setPointerCapture(e.pointerId);
+  const P = pos(e);
+  pointers.set(e.pointerId, P);
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, s0: view.s, w: toWorld(m.x, m.y) };
+    drag = null;
+    return;
+  }
+  hover = { sx: P.x, sy: P.y };
+  if (state.drawing) drawSnap = snapDraw();
+  let type = 'pan', idx = -1;
+  if (state.drawing) type = 'draw';
+  else if (state.closed) {
+    idx = cornerAt(P.x, P.y, e.pointerType === 'touch');
+    if (idx >= 0) type = 'corner';
+    else if (pointInPoly(toWorld(P.x, P.y), state.room)) type = 'pattern';
+  }
+  drag = { type, idx, sx: P.x, sy: P.y, lx: P.x, ly: P.y, moved: false };
+});
+
+cv.addEventListener('pointermove', e => {
+  const P = pos(e);
+  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, P);
+  if (pinch && pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    view.s = clamp(pinch.s0 * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d0, 0.005, 2);
+    view.ox = m.x - pinch.w.x * view.s;
+    view.oy = m.y - pinch.w.y * view.s;
+    view.userZoom = true;
+    invalidate();
+    return;
+  }
+  hover = { sx: P.x, sy: P.y };
+  if (!drag) {
+    hoverCorner = cornerAt(P.x, P.y, e.pointerType === 'touch');
+    if (state.drawing) drawSnap = snapDraw();
+    updateCursor(); invalidate();
+    return;
+  }
+  if (!drag.moved && Math.hypot(P.x - drag.sx, P.y - drag.sy) > 4) drag.moved = true;
+  if (!drag.moved) return;
+  const dx = P.x - drag.lx, dy = P.y - drag.ly;
+  drag.lx = P.x; drag.ly = P.y;
+
+  if (drag.type === 'pan' || drag.type === 'draw') {
+    view.ox += dx; view.oy += dy; view.userZoom = true;
+    if (state.drawing) drawSnap = snapDraw();
+    invalidate();
+  } else if (drag.type === 'corner') {
+    const g = OPTIES.rasterSlepen, w = toWorld(P.x, P.y), p = state.room, n = p.length;
+    let q = { x: Math.round(w.x / g) * g, y: Math.round(w.y / g) * g };
+    if (state.haaks) {
+      for (const nb of [p[(drag.idx + n - 1) % n], p[(drag.idx + 1) % n]]) {
+        if (Math.abs(nb.x - w.x) * view.s < 8) q.x = nb.x;
+        if (Math.abs(nb.y - w.y) * view.s < 8) q.y = nb.y;
+      }
+    }
+    p[drag.idx] = q;
+    if (state.mode === 'maten') { state.mode = 'tekenen'; syncUI(); }
+    invalidate(true);
+  } else if (drag.type === 'pattern') {
+    state.origin = { x: state.origin.x + dx / view.s, y: state.origin.y + dy / view.s };
+    state.originAuto = false;
+    invalidate(true);
+  }
+  updateCursor();
+});
+
+function endPointer(e) {
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) pinch = null;
+  if (drag && !drag.moved && drag.type === 'draw' && e.type === 'pointerup') addPoint(snapDraw());
+  drag = null;
+  updateCursor();
+  invalidate();
+}
+cv.addEventListener('pointerup', endPointer);
+cv.addEventListener('pointercancel', endPointer);
+cv.addEventListener('pointerleave', e => { if (!drag && e.pointerType === 'mouse') { hover = null; hoverCorner = -1; if (state.drawing) drawSnap = null; invalidate(); } });
+
+cv.addEventListener('dblclick', e => {
+  if (state.drawing || !state.closed) return;
+  const P = pos(e);
+  const ci = cornerAt(P.x, P.y);
+  if (ci >= 0) {
+    if (state.room.length > 3) { state.room.splice(ci, 1); hoverCorner = -1; }
+  } else {
+    const ed = edgeAt(P.x, P.y);
+    if (!ed) return;
+    const g = OPTIES.rasterSlepen;
+    state.room.splice(ed.i + 1, 0, { x: Math.round(ed.q.x / g) * g, y: Math.round(ed.q.y / g) * g });
+  }
+  if (state.mode === 'maten') state.mode = 'tekenen';
+  syncUI(); invalidate(true);
+});
+
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  const P = pos(e);
+  zoomAt(P.x, P.y, Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)));
+}, { passive: false });
+
+document.addEventListener('keydown', e => {
+  if (!state.drawing) return;
+  const t = e.target;
+  if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
+  if (/^[0-9]$/.test(e.key) || ((e.key === ',' || e.key === '.') && !/[.,]/.test(lenBuf))) {
+    if (!state.room.length) return;
+    lenBuf += e.key;
+  } else if (e.key === 'Backspace') {
+    if (lenBuf) lenBuf = lenBuf.slice(0, -1); else undoPoint();
+  } else if (e.key === 'Enter') {
+    if (lenBuf) addPoint(snapDraw()); else if (state.room.length >= 3) closeRoom();
+  } else if (e.key === 'Escape') {
+    if (lenBuf) lenBuf = ''; else if (state.room.length >= 3) closeRoom();
+  } else return;
+  e.preventDefault();
+  if (state.drawing) drawSnap = snapDraw();
+  invalidate();
+});
+
+$('zIn').addEventListener('click', () => zoomAt(cw / 2, ch / 2, 1.25));
+$('zUit').addEventListener('click', () => zoomAt(cw / 2, ch / 2, 0.8));
+$('zPassend').addEventListener('click', () => { fitView(); invalidate(); });
+
+/* ---------- paneel ---------- */
+const dimInputs = { lengte: $('dLengte'), breedte: $('dBreedte'), inhamL: $('dInhamL'), inhamB: $('dInhamB') };
+const fmtInput = v => Number.isFinite(v) ? v.toLocaleString('nl-NL', nl2) : '';
+
+function applyDims(refit) {
+  for (const [k, el] of Object.entries(dimInputs)) state.dims[k] = parseNum(el.value);
+  const r = roomFromDims();
+  const err = $('dimErr');
+  Object.values(dimInputs).forEach(el => el.removeAttribute('aria-invalid'));
+  if (r.error) {
+    err.textContent = r.error; err.hidden = false;
+    for (const [k, el] of Object.entries(dimInputs)) {
+      if ((k === 'inhamL' || k === 'inhamB') && state.shape !== 'l') continue;
+      if (!(state.dims[k] > 0)) el.setAttribute('aria-invalid', 'true');
+    }
+    return;
+  }
+  err.hidden = true;
+  state.room = r.poly; state.closed = true; state.drawing = false; state.originAuto = true;
+  if (refit) fitView();
+  invalidate(true);
+}
+for (const el of Object.values(dimInputs)) {
+  el.addEventListener('input', () => applyDims(true));
+  el.addEventListener('blur', () => { const v = parseNum(el.value); if (Number.isFinite(v)) el.value = fmtInput(v); });
+}
+
+function renderPlanks() {
+  const hex = KLEUREN[state.kleur].hex, mmPx = 1 / 11.5;
+  $('planks').innerHTML = PLANKEN.map((p, i) => {
+    const m2 = p.lengte * p.breedte * p.perPak / 1e6;
+    return `<button type="button" class="plank-card" data-i="${i}" aria-pressed="${i === state.plank}">
+      <span class="vis"><b style="--c:${hex};width:${Math.min(130, p.lengte * mmPx)}px;height:${Math.max(6, p.breedte * mmPx)}px"></b></span>
+      <span><strong>${p.naam}</strong><small>${p.lengte} × ${p.breedte} mm<br>${p.perPak} per pak, ${m2.toLocaleString('nl-NL', nl2)} m²</small></span>
+    </button>`;
+  }).join('');
+}
+function renderSwatches() {
+  $('swatches').innerHTML = KLEUREN.map((k, i) =>
+    `<button type="button" class="swatch" data-i="${i}" aria-pressed="${i === state.kleur}"><b style="--c:${k.hex}"></b>${k.naam}</button>`
+  ).join('');
+  const hex = KLEUREN[state.kleur].hex;
+  ['lgHeel', 'lgZaag', 'lgKlein'].forEach(id => $(id).style.backgroundColor = hex);
+}
+$('planks').addEventListener('click', e => {
+  const b = e.target.closest('.plank-card'); if (!b) return;
+  state.plank = +b.dataset.i;
+  state.patroon = PLANKEN[state.plank].patroon;
+  state.originAuto = true;
+  renderPlanks(); syncUI(); invalidate(true);
+});
+$('swatches').addEventListener('click', e => {
+  const b = e.target.closest('.swatch'); if (!b) return;
+  state.kleur = +b.dataset.i;
+  renderSwatches(); renderPlanks(); invalidate();
+});
+
+document.querySelectorAll('.seg[data-key]').forEach(seg => {
+  seg.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const key = seg.dataset.key, v = b.dataset.v;
+    if (key === 'mode') {
+      if (v === state.mode) return;
+      state.mode = v;
+      if (v === 'maten') applyDims(true);
+      else if (!state.closed) startDrawing();
+      syncUI(); invalidate(true);
+      return;
+    }
+    if (key === 'shape') { state.shape = v; syncUI(); applyDims(true); return; }
+    if (key === 'patroon') { state.patroon = v; state.originAuto = true; }
+    else state[key] = parseFloat(v);
+    if (key === 'hoek') state.originAuto = true;
+    syncUI(); invalidate(true);
+  });
+});
+
+$('bNieuw').addEventListener('click', startDrawing);
+$('bTerug').addEventListener('click', undoPoint);
+$('bSluit').addEventListener('click', closeRoom);
+$('bOrigin').addEventListener('click', () => { state.originAuto = true; invalidate(true); });
+$('cHaaks').addEventListener('change', e => { state.haaks = e.target.checked; if (state.drawing) drawSnap = snapDraw(); invalidate(); });
+$('cHergebruik').addEventListener('change', e => { state.hergebruik = e.target.checked; invalidate(true); });
+$('cMarkeer').addEventListener('change', e => { state.markeer = e.target.checked; invalidate(); });
+
+function syncUI() {
+  document.querySelectorAll('.seg[data-key]').forEach(seg => {
+    const key = seg.dataset.key;
+    seg.querySelectorAll('button').forEach(b => {
+      const v = b.dataset.v;
+      const on = typeof state[key] === 'number' ? Math.abs(parseFloat(v) - state[key]) < 1e-6 : v === state[key];
+      b.setAttribute('aria-pressed', on);
+    });
+  });
+  $('pMaten').hidden = state.mode !== 'maten';
+  $('pTekenen').hidden = state.mode !== 'tekenen';
+  document.querySelectorAll('.lveld').forEach(el => el.hidden = state.shape !== 'l');
+  $('verbandRij').hidden = state.patroon !== 'recht';
+  const vis = state.patroon === 'visgraat';
+  $('cHergebruik').disabled = vis;
+  $('hergebruikLabel').classList.toggle('disabled', vis);
+
+  $('bTerug').disabled = !(state.drawing && state.room.length);
+  $('bSluit').disabled = !(state.drawing && state.room.length >= 3);
+  $('bNieuw').textContent = state.drawing && !state.room.length ? 'Tekenen gestart' : 'Opnieuw tekenen';
+  $('bNieuw').disabled = state.drawing && !state.room.length;
+
+  let note, hint;
+  if (state.drawing && !state.room.length) {
+    note = 'Klik in het raster om het eerste hoekpunt te zetten.';
+    hint = 'Klik om het eerste hoekpunt te zetten. Scroll om te zoomen.';
+  } else if (state.drawing) {
+    note = 'Klik om de volgende muur te tekenen, of typ een lengte in cm en druk op Enter voor een exacte maat. Klik op het eerste punt of druk op Enter om de ruimte te sluiten.';
+    hint = 'Klik voor een hoekpunt, of typ een lengte in cm en druk op Enter. Klik op het eerste punt om te sluiten.';
+  } else {
+    note = 'Sleep een hoekpunt om de vorm aan te passen. Dubbelklik op een muur om een hoekpunt toe te voegen, of op een hoekpunt om het te verwijderen.';
+    hint = 'Sleep over de vloer om het patroon te verschuiven. Sleep een hoekpunt om de ruimte aan te passen.';
+  }
+  $('tekenNote').textContent = note;
+  $('hint').textContent = hint;
+}
+
+function updateResults() {
+  const r = result;
+  const set = (id, v) => { $(id).textContent = v; };
+  const melding = $('melding');
+  if (!r.ok) {
+    ['rPlanken', 'rPakken', 'rZaag', 'rOpp'].forEach(id => set(id, '–'));
+    ['rPlankenSub', 'rPakkenSub', 'rZaagSub', 'rOppSub'].forEach(id => $(id).innerHTML = '&nbsp;');
+    melding.hidden = !r.error;
+    if (r.error) melding.textContent = r.error;
+    return;
+  }
+  set('rPlanken', fmtInt(r.planken));
+  set('rPlankenSub', r.vis ? `${fmtInt(r.kantA)} A en ${fmtInt(r.kantB)} B` : `waarvan ${fmtInt(r.heel)} heel`);
+  set('rPakken', fmtInt(r.pakken));
+  set('rPakkenSub', `${r.plank.perPak} per pak, ${fmtInt(r.over)} over`);
+  set('rZaag', fmtInt(r.zaagstukken));
+  set('rZaagSub', r.paren ? `${fmtInt(r.paren)} uit restanten` : 'stukken op maat');
+  set('rOpp', fmtM2(r.roomArea));
+  set('rOppSub', `${fmtM2(r.besteldM2)} m² te bestellen`);
+  melding.hidden = !r.klein;
+  if (r.klein) melding.textContent = `${r.klein} ${r.klein === 1 ? 'stuk is' : 'stukken zijn'} smaller dan ${OPTIES.kleinsteStuk / 10} cm. Sleep over de vloer om het patroon te verschuiven.`;
+}
+
+// Resultaat opvragen vanuit andere code, bijvoorbeeld voor een offerteformulier.
+window.Vloercalculator = {
+  resultaat() {
+    const r = result;
+    if (!r.ok) return null;
+    return {
+      plank: r.plank.naam, kleur: KLEUREN[state.kleur].naam, patroon: state.patroon,
+      vloerM2: +(r.roomArea / 1e6).toFixed(2), gelegdM2: +(r.gelegd / 1e6).toFixed(4),
+      planken: r.planken, heel: r.heel, zaagstukken: r.zaagstukken, uitRestanten: r.paren,
+      kleinerDan5cm: r.klein, pakken: r.pakken, perPak: r.plank.perPak, over: r.over,
+      reserve: state.reserve, hoekpunten: state.room.map(p => ({ ...p })),
+    };
+  },
+};
+
+/* ---------- start ---------- */
+for (const [k, el] of Object.entries(dimInputs)) el.value = fmtInput(state.dims[k]);
+renderPlanks();
+renderSwatches();
+syncUI();
+applyDims(false);
+new ResizeObserver(resize).observe($('wrap'));
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => invalidate());
+})();
+</script>
+</body>
+</html>
